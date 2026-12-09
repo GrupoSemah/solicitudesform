@@ -1,13 +1,32 @@
 const STORAGE_KEY = 'amd_form_logs_solicitud';
+const LOG_TTL_MS = 24 * 60 * 60 * 1000;
+
+// El panel (y el guardado de PII en localStorage) solo existe en desarrollo o con VITE_ENABLE_LOGS_VIEW=true
+export const LOGS_VIEW_ENABLED = import.meta.env.DEV || import.meta.env.VITE_ENABLE_LOGS_VIEW === 'true';
+
+// Elimina logs viejos con PII cuando el panel está deshabilitado
+if (!LOGS_VIEW_ENABLED) {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem('alma-solicitudes-logs');
+  } catch {
+    // localStorage no disponible
+  }
+}
 
 function setLogs(logs) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
 }
 
+// Lee los logs descartando (y limpiando) los que superan el TTL
 export function getLogs() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const logs = raw ? JSON.parse(raw) : [];
+    const cutoff = Date.now() - LOG_TTL_MS;
+    const fresh = logs.filter((l) => Date.parse(l.timestamp) > cutoff);
+    if (fresh.length !== logs.length) setLogs(fresh);
+    return fresh;
   } catch {
     return [];
   }
@@ -15,6 +34,7 @@ export function getLogs() {
 
 // Guarda al inicio del array (más reciente primero)
 export function saveLog(log) {
+  if (!LOGS_VIEW_ENABLED) return;
   const logs = getLogs();
   logs.unshift(log);
   setLogs(logs);

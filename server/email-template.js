@@ -1,3 +1,5 @@
+import { isFirebaseUploadUrl } from './schema.js'
+
 // Mapeo de letras de opción a texto completo — espejo de src/global/email.jsx y src/global/api.jsx
 const MOTIVO_MAP = {
   a: 'Requiero ese espacio para darle otro uso',
@@ -45,16 +47,9 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;')
 }
 
-// Solo permite interpolar como href URLs http(s) válidas — evita javascript: y otros esquemas peligrosos
+// Solo permite interpolar como href URLs de Firebase Storage (solicitudes/); el resto queda como '#'
 function safeHref(value) {
-  if (!value) return '#'
-  try {
-    const url = new URL(String(value))
-    if (url.protocol === 'http:' || url.protocol === 'https:') return url.toString()
-  } catch {
-    // valor no es una URL válida
-  }
-  return '#'
+  return value && isFirebaseUploadUrl(value) ? new URL(String(value)).toString() : '#'
 }
 
 const TITLES = {

@@ -3,6 +3,31 @@ import { z } from 'zod'
 // Texto opcional con cap de longitud (evita payloads abusivos en campos libres)
 const optionalText = (max = 300) => z.string().max(max).optional().or(z.literal(''))
 
+// Solo URLs de descarga de Firebase Storage bajo solicitudes/ (evita enlaces de phishing en el correo)
+export function isFirebaseUploadUrl(value) {
+  try {
+    const url = new URL(String(value))
+    if (url.protocol !== 'https:' || url.hostname !== 'firebasestorage.googleapis.com') return false
+    if (url.username || url.password || url.port) return false
+    const match = url.pathname.match(/^\/v0\/b\/([^/]+)\/o\/([^/]+)$/)
+    if (!match) return false
+    // Bucket anclado a FIREBASE_STORAGE_BUCKET; en producción sin la variable se rechaza todo
+    const expectedBucket = process.env.FIREBASE_STORAGE_BUCKET
+    if (expectedBucket ? match[1] !== expectedBucket : process.env.NODE_ENV === 'production') return false
+    const objectName = decodeURIComponent(match[2])
+    return objectName.startsWith('solicitudes/') && !objectName.includes('..')
+  } catch {
+    return false
+  }
+}
+
+const optionalFileUrl = z
+  .string()
+  .max(2000)
+  .refine(isFirebaseUploadUrl, 'URL de archivo no permitida')
+  .optional()
+  .or(z.literal(''))
+
 export const sendEmailSchema = z
   .object({
     mode: z.enum(['solicitud', 'actualizacion']).default('solicitud'),
@@ -61,8 +86,8 @@ export const sendEmailSchema = z
     email3: z.string().email().max(200).optional().or(z.literal('')),
 
     // Archivos (URLs de Firebase Storage, resueltas client-side antes del submit)
-    file1: optionalText(2000),
-    file2: optionalText(2000),
+    file1: optionalFileUrl,
+    file2: optionalFileUrl,
 
     // Proceso judicial
     proceso: optionalText(20),

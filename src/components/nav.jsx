@@ -1,4 +1,5 @@
 import Logo from "../assets/almacenajes.webp";
+import { LOGS_VIEW_ENABLED } from "../global/logging";
 
 const TITLE = import.meta.env.VITE_FLOW_MODE === "actualizacion"
     ? "Actualización de Depósito"
@@ -14,7 +15,9 @@ export const Nav = () => {
                     className="h-12 w-auto object-contain"
                 />
                 <h1 className="text-xl font-bold text-gray-800 tracking-tight">{TITLE}</h1>
-                <a href="#logs" className="text-xs text-gray-400 hover:text-orange-500 transition-colors">Ver logs</a>
+                {LOGS_VIEW_ENABLED && (
+                    <a href="#logs" className="text-xs text-gray-400 hover:text-orange-500 transition-colors">Ver logs</a>
+                )}
             </div>
         </nav>
     );

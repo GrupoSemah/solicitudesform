@@ -2,7 +2,8 @@ import { useState, useEffect } from "react"
 import { useForm } from "react-hook-form"
 import { sendCustomEmail } from "../global/email"
 import { sendToCRMTracker } from "../global/api"
-import { saveLog, updateLog } from "../global/logging"
+import { saveLog, updateLog, LOGS_VIEW_ENABLED } from "../global/logging"
+import { reportSubmission } from "../global/telemetry"
 import { Completed } from "./completed"
 import { BrandsInfo } from "./BrandsInfo"
 import { PersonalInfo } from "./PersonalInfo"
@@ -173,11 +174,14 @@ export const AlmaForm = () => {
         await sendToCRMTracker(payload)
         updateLog(id, { backendStatus: 'success' })
         backendOk = true
+        reportSubmission({ stage: 'saved', status: 'ok', sucursalRaw: data.sucursales })
       } catch (error) {
         const mensaje = error instanceof Error ? error.message : "Error desconocido"
         console.error("❌ Error al registrar en CRM:", mensaje)
         updateLog(id, { backendStatus: 'failed', failedStep: 'backend', errorMessage: mensaje })
         setSubmitError(mensaje)
+        // Telemetría mínima, solo cuando se conoce el resultado (cubre fallos por CORS/red)
+        reportSubmission({ stage: 'error', status: 'error', sucursalRaw: data.sucursales })
       }
     }
 
@@ -278,16 +282,18 @@ export const AlmaForm = () => {
         </div>
       )}
 
-      {/* Botón flotante para ver logs */}
-      <button
-        onClick={() => setShowLogs(true)}
-        className="fixed bottom-5 right-5 bg-gray-800 hover:bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-full shadow-lg transition-colors z-40"
-        title="Ver logs de envíos"
-      >
-        Ver Logs
-      </button>
+      {/* Botón flotante para ver logs (solo dev o VITE_ENABLE_LOGS_VIEW) */}
+      {LOGS_VIEW_ENABLED && (
+        <button
+          onClick={() => setShowLogs(true)}
+          className="fixed bottom-5 right-5 bg-gray-800 hover:bg-gray-900 text-white text-xs font-medium px-3 py-2 rounded-full shadow-lg transition-colors z-40"
+          title="Ver logs de envíos"
+        >
+          Ver Logs
+        </button>
+      )}
 
-      {showLogs && <LogsView onClose={() => setShowLogs(false)} />}
+      {LOGS_VIEW_ENABLED && showLogs && <LogsView onClose={() => setShowLogs(false)} />}
     </>
   )
 }

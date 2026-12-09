@@ -25,7 +25,34 @@ const app = express()
 
 // Dokploy sirve detrás de un reverse proxy — sin esto, req.ip sería siempre
 // la IP del proxy y el rate limiter agruparía a todos los usuarios en una sola IP
-app.set('trust proxy', 1)
+// Saltos de proxy configurables (TRUST_PROXY_HOPS, default 1 = solo Dokploy/Traefik)
+const TRUST_PROXY_HOPS = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? '1', 10)
+app.set('trust proxy', Number.isInteger(TRUST_PROXY_HOPS) && TRUST_PROXY_HOPS >= 0 ? TRUST_PROXY_HOPS : 1)
+
+// Cabeceras de seguridad (sin dependencias). La CSP replica la que antes iba en <meta>
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https:",
+  "font-src 'self' data:",
+  'connect-src \'self\' https://firebasestorage.googleapis.com https://identitytoolkit.googleapis.com https://*.firebaseio.com https://amdcrmtracker-backend-production.up.railway.app',
+  'frame-src https://www.google.com',
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
+app.disable('x-powered-by')
+app.use((_req, res, next) => {
+  res.setHeader('Content-Security-Policy', CSP)
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  res.setHeader('X-Frame-Options', 'DENY')
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+  next()
+})
 
 // Body pequeño: file1/file2 son URLs de Firebase Storage, no archivos en base64
 app.use(express.json({ limit: '256kb' }))
@@ -42,7 +69,8 @@ app.post('/api/send-email', emailRateLimiter, async (req, res) => {
   if (!parsed.success) {
     // El detalle del schema Zod no se expone al cliente para no filtrar
     // la forma interna de validación; queda solo en el log del servidor
-    console.warn('Validación fallida:', parsed.error.issues)
+    // Solo path y código: issues puede incluir el valor recibido (datos personales)
+    console.warn('Validación fallida:', parsed.error.issues.map((i) => `${i.path.join('.')}:${i.code}`))
     return res.status(400).json({ ok: false, message: 'Datos inválidos' })
   }
 
@@ -66,13 +94,14 @@ app.post('/api/send-email', emailRateLimiter, async (req, res) => {
     })
 
     if (error) {
-      console.error('❌ Resend rechazó el envío:', error)
+      // Solo nombre/código del error: el objeto completo puede traer datos del destinatario
+      console.error('❌ Resend rechazó el envío:', error.name, error.statusCode)
       return res.status(502).json({ ok: false, message: 'No se pudo enviar el correo' })
     }
 
     return res.status(200).json({ ok: true })
   } catch (err) {
-    console.error('❌ Error inesperado enviando correo:', err)
+    console.error('❌ Error inesperado enviando correo:', err instanceof Error ? err.name : 'desconocido')
     return res.status(500).json({ ok: false, message: 'Error interno al enviar el correo' })
   }
 })
