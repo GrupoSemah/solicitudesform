@@ -165,6 +165,6 @@ export const sendToCRMTracker = async (data) => {
   }
 
   const result = await response.json();
-  console.log('✅ Datos enviados al CRM Tracker:', result);
+  console.log('✅ Datos enviados al CRM Tracker');
   return result;
 };

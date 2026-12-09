@@ -16,8 +16,19 @@ const app = initializeApp(firebaseConfig);
 
 export const storage = getStorage(app);
 
+export const ALLOWED_UPLOAD_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+export const UPLOAD_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp";
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Devuelve un mensaje de error si el archivo no es válido, o null si está OK
+export function validateUploadFile(file) {
+    if (!ALLOWED_UPLOAD_TYPES.includes(file.type)) return "Formato no permitido. Use PDF, JPG, PNG o WEBP.";
+    if (file.size > MAX_UPLOAD_BYTES) return "El archivo supera el tamaño máximo de 10 MB.";
+    return null;
+}
+
 export async function uploadAndConvertFile(file) {
-    if (!file) return null;
+    if (!file || validateUploadFile(file)) return null;
 
     try {
         // Separar extensi\u00f3n antes de sanitizar para conservarla legible en el bucket
